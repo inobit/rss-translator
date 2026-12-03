@@ -13,5 +13,12 @@ services:
       - .env
     environment:
       RSS_BOX_PORT: "8788"
+    # 日志轮转：每 3 小时一轮、每轮多行，不限制会把 box 的磁盘慢慢写满。
+    # json-file 驱动 + max-size/max-file 是 docker 自带的滚动方式（`docker logs` 仍可读）。
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     # box 侧只读写 KV，无需额外卷
     command: ["node", "/app/dist-box/box-server.js"]
