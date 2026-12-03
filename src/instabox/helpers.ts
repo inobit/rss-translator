@@ -115,14 +115,12 @@ export async function translateMetaTexts(
   return uncached.map((u, i) => {
     const title = results[i * 2] || '';
     const description = results[i * 2 + 1] || '';
-    // translateTexts 对缺失结果会回填原文；原文==译文说明这一段实际没翻出来，
-    // 同样不写缓存，留给下一轮重试
-    if (title === u.title && description === u.description) {
-      return { title: '', description: '' };
-    }
+    // 逐字段判断：translateTexts 对缺失结果会回填原文，所以「等于原文」= 这段没译出来。
+    // 只返回真正译出的字段，未译出的留空——绝不把原文回填进记忆表（否则英文会被长期固化），
+    // 下一轮只重试缺的那一半。
     return {
-      title: title || u.title,
-      description: description || u.description || '',
+      title: u.title && title !== u.title ? title : '',
+      description: u.description && description !== u.description ? description : '',
     };
   });
 }
@@ -147,9 +145,17 @@ export async function writeMetaBack(
   let changed = 0;
   for (const e of entries) {
     if (!e.link) continue;
-    // 翻译失败/未完成的空结果不写入记忆表，下一轮还能重试
-    if (!e.meta.title && !e.meta.description) continue;
-    merged[urlHash(e.link)] = e.meta;
+    const hash = urlHash(e.link);
+    const prev = merged[hash];
+    // 逐字段合并：只用这次真正译出的字段覆盖，保留上次已译好的另一半
+    const next: TranslatedMeta = {
+      title: e.meta.title || prev?.title || '',
+      description: e.meta.description || prev?.description || '',
+    };
+    // 两半都没落住（这次啥也没译出）→ 不写，下一轮重试
+    if (!next.title && !next.description) continue;
+    if (prev && prev.title === next.title && prev.description === next.description) continue;
+    merged[hash] = next;
     changed++;
   }
   if (changed > 0) {

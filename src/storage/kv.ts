@@ -13,9 +13,15 @@ const RSS_META_PREFIX = 'cache:rss:';
 const RSS_META_VERSION = 'v3';
 const DEFAULT_RSS_META_CACHE_TTL = 30 * 24 * 60 * 60; // 30 天
 
-/** pending 标记值，复用缓存 key，pending 由 setArticleCache/setRssMeta 覆盖 */
+/**
+ * pending 标记值：文章缓存沿用同一个 key（由 setArticleCache 覆盖）；
+ * 源级重建占位则用独立 key（见 RSS_BUILD_PENDING_PREFIX），不会覆盖任何数据。
+ */
 const PENDING_MARKER = '__pending__';
 const PENDING_TTL = 60; // 60 秒，防止死锁
+
+/** 源级「正在重建成品 RSS」占位 key 前缀（必须独立于翻译记忆表） */
+const RSS_BUILD_PENDING_PREFIX = 'cache:rssbuild:';
 
 export interface RssItemMeta {
   title: string;
@@ -208,17 +214,25 @@ export async function tryMarkArticlePending(
   }
 }
 
+/** 源级重建占位 key（与翻译记忆表 cache:rss:v3:* 完全分开） */
+function rssBuildPendingKey(sourceId: string, targetLang: string): string {
+  return `${RSS_BUILD_PENDING_PREFIX}${sourceId}:${targetLang}`;
+}
+
 /**
- * 在 RSS meta 缓存 key 上尝试标记 pending。
- * 返回 true：成功标记，可以开始翻译。false：已有缓存或已有 pending。
- * setRssMeta 会直接覆盖 pending 标记。
+ * 尝试占位「这个源正在重建成品 RSS」。
+ * 返回 true：抢到占位，可以开始重建。false：60 秒内已有别的调用在重建。
+ *
+ * 占位必须用独立 key：历史上它复用了翻译记忆表 key（cache:rss:v3:*），
+ * 而记忆表一落地就长期存在，于是返回恒为 false，定时任务的元信息阶段被永久跳过，
+ * 各源成品 RSS（以及 /merge）再也没有重建过。
  */
 export async function tryMarkRssPending(
   env: WorkerEnv,
   sourceId: string,
   targetLang: string,
 ): Promise<boolean> {
-  const key = rssMetaKey(sourceId, targetLang);
+  const key = rssBuildPendingKey(sourceId, targetLang);
   try {
     const raw = await env.RSS_CACHE.get(key);
     if (raw) return false;

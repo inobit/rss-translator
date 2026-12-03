@@ -169,11 +169,23 @@ export async function translateAndCacheRssOut(
   // 只有需要翻译时才读翻译记忆表
   const memory = (await getRssMeta(env, source.id, targetLang)) ?? {};
 
-  // 收集未缓存条目
+  // 逐字段判断：标题/摘要分别重试。某条目可能只译出了标题（摘要留空），
+  // 这时只为缺的那一半排任务，不要把已译好的部分重翻一遍。
   const uncached: MetaTextData[] = [];
   for (let i = 0; i < items.length; i++) {
-    if (items[i].link && !memory[urlHash(items[i].link)]) {
-      uncached.push({ index: i, title: items[i].title ?? '', description: items[i].description ?? '' });
+    const link = items[i].link;
+    if (!link) continue;
+    const hit = memory[urlHash(link)];
+    const title = items[i].title ?? '';
+    const description = items[i].description ?? '';
+    const needTitle = !!title && !hit?.title;
+    const needDescription = !!description && !hit?.description;
+    if (needTitle || needDescription) {
+      uncached.push({
+        index: i,
+        title: needTitle ? title : '',
+        description: needDescription ? description : '',
+      });
     }
   }
 
@@ -425,8 +437,30 @@ async function writeCursor(env: WorkerEnv, value: number): Promise<void> {
   await env.RSS_CACHE.put(CURSOR_PREFIX + 'global', String(value));
 }
 
+/** 进程内 single-flight 标志（box 单进程单实例，重启即失效） */
+let runInFlight = false;
+
 /** 定时任务执行体 */
 export async function runScheduled(
+  env: WorkerEnv,
+  config: RssConfig,
+  opts: RunOptions,
+): Promise<{ processed: number; mode: string }> {
+  // 进程内 single-flight：box 是单进程单实例，cron 与手动 /run 撞车时直接跳过。
+  // 用进程内标志而不是 KV 占位，避免「重启前一直占位」这类持久状态陷阱。
+  if (runInFlight) {
+    createLogger(env).warn(`[run] already in flight, skip ${opts.mode}`);
+    return { processed: 0, mode: opts.mode };
+  }
+  runInFlight = true;
+  try {
+    return await runScheduledInner(env, config, opts);
+  } finally {
+    runInFlight = false;
+  }
+}
+
+async function runScheduledInner(
   env: WorkerEnv,
   config: RssConfig,
   opts: RunOptions,
@@ -441,11 +475,12 @@ export async function runScheduled(
   let processed = 0;
 
   if (opts.mode === 'meta' || opts.mode === 'full') {
+    // 每轮都重建成品 RSS：新增条目靠记忆表去重（不重复调 LLM），成品靠 writeIfChanged
+    // 去重（内容未变不写 KV）。绝不能用「记忆表是否存在」之类的持久状态当闸门，
+    // 否则记忆表一落地成品 XML 就永久冻结。
     for (const source of activeSources) {
       if (Date.now() > opts.deadline) break;
-      if (await tryMarkRssPending(env, source.id, targetLang)) {
-        processed += await translateAndCacheRssOut(env, source, config);
-      }
+      processed += await translateAndCacheRssOut(env, source, config);
     }
   }
 
