@@ -125,12 +125,13 @@ export interface WorkerEnv {
   RSS_CACHE: KVNamespace;
   ACCESS_TOKEN: string;
   LOG_LEVEL?: string;
-  /** instabox 共享鉴权 token（secret，npx wrangler secret put INSTABOX_TOKEN 设置） */
-  INSTABOX_TOKEN?: string;
-  /** instabox box 唤醒 URL（secret，npx wrangler secret put INSTABOX_WAKE_URL，值如 https://<box>/run） */
-  INSTABOX_WAKE_URL?: string;
-  /** instabox box 基础 URL（secret，npx wrangler secret put INSTABOX_BOX_URL，转发用） */
-  INSTABOX_BOX_URL?: string;
+  /** Worker ⇄ box 共享鉴权 token（secret，npx wrangler secret put RSS_BOX_TOKEN 设置） */
+  RSS_BOX_TOKEN?: string;
+  /** box 监听端口（仅 box 侧读写 process.env，默认 8788） */
+  RSS_BOX_PORT?: string;
+  /** box 基础 URL（secret，npx wrangler secret put RSS_BOX_URL，值如 https://<box-url>）；
+   *  转发用 /forward/*、/merge，cron 用它拼 /run，不再单独配唤醒地址 */
+  RSS_BOX_URL?: string;
   /** box 后台任务 watchdog 时长（毫秒）；默认 30 分钟，box .env 可覆盖 */
   BOX_WATCHDOG_MS?: string;
   /** 文章翻译并发度；默认 5，box .env 可覆盖 */

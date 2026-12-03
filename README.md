@@ -36,7 +36,7 @@ GET /merge?token=<ACCESS_TOKEN>                          → 所有源合并后�
   │
 CF Worker（免费计划，纯读 + 轻量转发）
   │
-  └─ cron 0 */3 * * * → POST <INSTABOX_WAKE_URL>?mode=full（纯触发器，202 即返回）
+  └─ cron 0 */3 * * * → POST <RSS_BOX_URL>/run?mode=full（纯触发器，202 即返回）
         │
         ▼
 instabox box（Docker，唯一执行者：cheerio 解析 + LLM 翻译）
@@ -149,17 +149,15 @@ make deploy-worker     # pnpm run deploy
 | 名称 | 用途 |
 |------|------|
 | `ACCESS_TOKEN` | 客户端访问 `/rss` `/raw` `/merge` 的 token |
-| `INSTABOX_TOKEN` | Worker → box 的共享鉴权 token（与 box `.env` 同值） |
-| `INSTABOX_WAKE_URL` | box 唤醒地址 `https://<box-url>/run` |
-| `INSTABOX_BOX_URL` | box 基础地址 `https://<box-url>`（转发用）|
+| `RSS_BOX_TOKEN` | Worker ⇄ box 的共享鉴权 token（与 box `.env` 同值，header `X-Box-Token`） |
+| `RSS_BOX_URL` | box 公网基础地址 `https://<box-url>`（转发 /forward、/merge 用，cron 也用它拼 `/run`）|
 
 全部用 secret 存放（不放 `wrangler.toml`，避免进仓库，也不会被 `wrangler deploy` 的 `[vars]` 同步覆盖）：
 
 ```bash
 npx wrangler secret put ACCESS_TOKEN
-npx wrangler secret put INSTABOX_TOKEN
-npx wrangler secret put INSTABOX_WAKE_URL   # https://<box-url>/run
-npx wrangler secret put INSTABOX_BOX_URL    # https://<box-url>
+npx wrangler secret put RSS_BOX_TOKEN
+npx wrangler secret put RSS_BOX_URL      # https://<box-url>（不带路径）
 ```
 
 > 换成 var 的话，`wrangler deploy` 会用 `[vars]` 完整替换 Worker 变量，Dashboard 手动加的普通变量会被清掉；secret 不受影响。
@@ -173,7 +171,7 @@ box 只运行预构建产物，不需要源码。
 instabox create --name general --user inobit
 
 # 2. 准备 .env（放到 box 的 BOX_DIR，参考 .env.example）
-#    含 CF KV 凭据 + provider key + INSTABOX_TOKEN
+#    含 CF KV 凭据 + provider key + RSS_BOX_TOKEN
 
 # 3. 构建并部署（本地构建 → 推送 dist-box/Dockerfile/docker-compose.yml → 重启）
 make deploy-box
@@ -202,7 +200,7 @@ make restart    # 仅重启容器
 关键项：
 ```
 CLOUDFLARE_ACCOUNT_ID / CF_KV_API_TOKEN / CF_KV_CONFIG_ID / CF_KV_CACHE_ID
-INSTABOX_TOKEN / INSTABOX_PORT=8788
+RSS_BOX_TOKEN / RSS_BOX_PORT=8788
 INO2API_API_KEY
 ```
 

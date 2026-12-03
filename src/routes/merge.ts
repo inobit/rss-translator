@@ -13,8 +13,8 @@ import { rewriteRelativeLinks } from './link-rewrite';
 export function registerMergeRoute(app: Hono<{ Bindings: WorkerEnv }>) {
   app.get('/merge', async (c) => {
     const token = c.req.query('token') ?? '';
-    const boxUrl = c.env.INSTABOX_BOX_URL;
-    const boxToken = c.env.INSTABOX_TOKEN ?? '';
+    const boxUrl = c.env.RSS_BOX_URL;
+    const boxToken = c.env.RSS_BOX_TOKEN ?? '';
 
     if (!boxUrl) {
       return c.json({ error: 'Box not configured' }, 502);

@@ -14,12 +14,12 @@ crons = ["0 */3 * * *"]
 
 [vars]
 LOG_LEVEL = "info"
-# INSTABOX_WAKE_URL / INSTABOX_BOX_URL 用 secret 存放（不在 wrangler.toml 里，避免进仓库；
+# RSS_BOX_URL / RSS_BOX_TOKEN 用 secret 存放（不在 wrangler.toml 里，避免进仓库；
 # 且 secret 不会被 wrangler deploy 的 [vars] 同步覆盖）：
-#   npx wrangler secret put INSTABOX_WAKE_URL   # 值：https://<box-url>/run
-#   npx wrangler secret put INSTABOX_BOX_URL    # 值：https://<box-url>
-# 注：它们只是 URL 不是凭证，但 box 公网地址不想公开，放 secret 亦可。
-# 注意：不要同时把它写在 [vars] 里，否则部署会以 var 形式重新覆盖 secret。
+#   npx wrangler secret put RSS_BOX_URL     # 值：https://<box-url>（不带 /run，代码自己拼）
+#   npx wrangler secret put RSS_BOX_TOKEN   # 与 box .env 的 RSS_BOX_TOKEN 同值
+# 注：RSS_BOX_URL 只是 URL 不是凭证，但 box 公网地址不想公开，放 secret 亦可。
+# 注意：不要同时把它们写在 [vars] 里，否则部署会以 var 形式重新覆盖 secret。
 
 [[kv_namespaces]]
 binding = "RSS_CONFIG"

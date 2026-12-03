@@ -33,18 +33,18 @@ registerMergeRoute(app);
 // registerRefreshRoute(app);
 
 /**
- * 触发 instabox box 执行定时任务（纯触发器，不阻塞、不求响应内容）。
- * box 后台执行解析/翻译，Worker 只发出唤醒。请求 header 带鉴权 token。
+ * 触发 box 执行定时任务（纯触发器，不阻塞、不求响应内容）。
+ * box 后台执行解析/翻译，Worker 只发出唤醒。请求 header 带共享鉴权 token。
+ * 地址由唯一的 RSS_BOX_URL 拼出（<base>/run），不再单独配唤醒 URL。
  */
-async function wakeInstabox(env: WorkerEnv, mode: string): Promise<void> {
-  const wakeUrl = env.INSTABOX_WAKE_URL;
-  const token = env.INSTABOX_TOKEN;
-  if (!wakeUrl || !token) return;
+async function wakeBox(env: WorkerEnv, mode: string): Promise<void> {
+  const base = env.RSS_BOX_URL;
+  const token = env.RSS_BOX_TOKEN;
+  if (!base || !token) return;
   try {
-    const sep = wakeUrl.includes('?') ? '&' : '?';
-    await fetch(`${wakeUrl}${sep}mode=${mode}`, {
+    await fetch(`${base.replace(/\/+$/, '')}/run?mode=${mode}`, {
       method: 'POST',
-      headers: { 'X-Instabox-Token': token },
+      headers: { 'X-Box-Token': token },
     });
   } catch {
     // 纯触发器：失败静默，下一轮再触发
@@ -54,11 +54,11 @@ async function wakeInstabox(env: WorkerEnv, mode: string): Promise<void> {
 // CF Worker 标准导出（fetch 路由 + scheduled 定时触发）
 const worker = {
   fetch: app.fetch,
-  // [instabox] Cron 定时任务：每 10 分钟唤醒 box（mode=full）。
+  // [instabox] Cron 定时任务：每 3 小时唤醒 box（mode=full）。
   // box 是唯一解析/翻译执行者，Worker 只做纯触发。
   async scheduled(_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
     // 纯触发器：唤醒不阻塞 cron 返回，转由 ctx.waitUntil 挂起后台执行
-    ctx.waitUntil(wakeInstabox(env, 'full'));
+    ctx.waitUntil(wakeBox(env, 'full'));
   },
 };
 

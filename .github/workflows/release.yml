@@ -79,7 +79,7 @@ jobs:
           3. 创建 .env（参考 .env.example）：
                CLOUDFLARE_ACCOUNT_ID / CF_KV_API_TOKEN /
                CF_KV_CONFIG_ID / CF_KV_CACHE_ID /
-               INSTABOX_TOKEN / INSTABOX_PORT=8788 / <PROVIDER>_API_KEY
+               RSS_BOX_TOKEN / RSS_BOX_PORT=8788 / <PROVIDER>_API_KEY
 
           4. 启动：
                instabox exec general -- 'cd /data/home/rss-translator && docker compose up -d --build'

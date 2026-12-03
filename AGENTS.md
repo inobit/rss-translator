@@ -16,7 +16,7 @@ CF Worker（免费计划，纯读 + 极轻转发，不跑 cheerio/LLM）
   ├─ /rss → 纯读 KV 成品 XML → miss 转发 instabox 即时组装 + 后台补译
   ├─ /raw → 纯读 KV 成品 HTML → miss 转发 instabox 即时格式化 + 后台翻译
   ├─ /merge → 转发 box 组装各源成品（不拉取、不翻译），补全相对链接
-  └─ /scheduled 每 3h → POST INSTABOX_WAKE_URL?mode=full（纯触发器，不阻塞）
+  └─ /scheduled 每 3h → POST RSS_BOX_URL/run?mode=full（纯触发器，不阻塞）
         │
         ▼
 instabox box（Docker，Hono HTTP，唯一执行者：cheerio 解析 + LLM 翻译）
@@ -196,7 +196,7 @@ key  = "cache:article:v1:a3f2b1c0:ZH"
 **当前方案：CF Worker cron（免费计划）纯触发 → instabox box 执行。**
 
 - `wrangler.toml [triggers] crons = ["0 */3 * * *"]`（每 3 小时）
-- Worker `scheduled` handler 用 `ctx.waitUntil(fetch(INSTABOX_WAKE_URL?mode=full, { headers: { 'X-Instabox-Token': SECRET } }))` 纯触发，不阻塞、不求响应
+- Worker `scheduled` handler 用 `ctx.waitUntil(fetch(<RSS_BOX_URL>/run?mode=full, { headers: { 'X-Box-Token': SECRET } }))` 纯触发，不阻塞、不求响应
 - box 收到后后台执行 round-robin：每轮 `sources_per_run` 个源 × 每源 `articles_per_source` 篇，游标在 `RSS_CACHE`（`cache:rssout:cursor:global`），watchdog 默认 30 分钟（`BOX_WATCHDOG_MS` 可覆盖）到点收尾
 
 ### 流程
@@ -253,15 +253,17 @@ const SOURCE_EXTRACTORS: Record<string, SourceExtractor> = {
 - 走 OpenAI 兼容 chat completions（当前 provider `ino2api`，endpoint `https://ai.ztjt.ltd/v1/chat/completions`，model `rss`）
 - 单文本翻译时不编号，直接返回
 - 批量翻译时用 `[1] [2] ...` 格式拼接成一次 API 调用；超过 `max_input_tokens` 自动分批
-- 元信息翻译结果写入 box 内部记忆表 `cache:rss:<v3>:<sourceId>:<LANG>`（worker 不读）
-- 翻译失败（5xx/超时）静默降级为原文，不阻塞后续
+- 元信息翻译结果写入 box 内部记忆表 `cache:rss:v3:<sourceId>:<LANG>`（worker 不读）；每轮定时任务**无条件**重建成品 RSS，靠记忆表按条目去重、`writeIfChanged` 按内容去重，绝不用持久状态当重建闸门
+- 源级重建占位用独立 key `cache:rssbuild:<sourceId>:<LANG>`（60s TTL）；不得复用记忆表 key，否则记忆表一落地成品就永久冻结
+- 翻译失败（5xx/超时）不写入记忆表（也不回填原文），feed 保留原文并下一轮重试；正文整篇未译出时不写正文缓存
 - 非流式（`stream` 未启用），等完整 JSON 返回
 
 ## 配置
 
-- Worker 只有 `LOG_LEVEL` 写在 `wrangler.toml` `[vars]`；`INSTABOX_WAKE_URL` / `INSTABOX_BOX_URL` / `INSTABOX_TOKEN` / `ACCESS_TOKEN` **全部用 secret**（`npx wrangler secret put`）。原因：`wrangler deploy` 会用 `[vars]` 完整替换 Worker 普通变量（Dashboard 手动加的 var 会被清），而 secret 不受影响、且不落仓库
-- 密钥通过 `npx wrangler secret put` 或 Dashboard 设置（`ACCESS_TOKEN`、`INSTABOX_TOKEN`、各 provider `{NAME}_API_KEY`）
-- box 运行用 `.env` 文件（CF KV + provider key + `INSTABOX_TOKEN`，docker compose `env_file: .env` 挂载），不要提交真实值
+- Worker 只有 `LOG_LEVEL` 写在 `wrangler.toml` `[vars]`；`RSS_BOX_URL` / `RSS_BOX_TOKEN` / `ACCESS_TOKEN` **全部用 secret**（`npx wrangler secret put`）。原因：`wrangler deploy` 会用 `[vars]` 完整替换 Worker 普通变量（Dashboard 手动加的 var 会被清），而 secret 不受影响、且不落仓库
+- `RSS_BOX_URL` 是**唯一的 box 地址**（`https://<box-url>`，不带路径）：`/forward/*`、`/merge` 转发和 cron 的 `/run` 都从它拼出来，不再单独配唤醒地址
+- 密钥通过 `npx wrangler secret put` 或 Dashboard 设置（`ACCESS_TOKEN`、`RSS_BOX_TOKEN`、各 provider `{NAME}_API_KEY`）
+- box 运行用 `.env` 文件（CF KV + provider key + `RSS_BOX_TOKEN`，docker compose `env_file: .env` 挂载），不要提交真实值
 - `/merge` 的 channel logo 由 `config.merge.logo` 指定（图片直链）；未配则不输出 `<image>`
 - 多 provider 共享 key：配置 `api_key_name` 指向同一个 secret 名
 
@@ -273,9 +275,8 @@ const SOURCE_EXTRACTORS: Record<string, SourceExtractor> = {
    npx wrangler kv namespace create RSS_CACHE
    ```
 2. 填入 `wrangler.toml` 的 `[[kv_namespaces]]`
-3. 设置 secrets：`ACCESS_TOKEN`、`INSTABOX_TOKEN`、provider 的 `{NAME}_API_KEY`
-4. Dashboard 设置 vars：`INSTABOX_WAKE_URL`（`https://<box-url>/run`）、`INSTABOX_BOX_URL`（`https://<box-url>`）
-5. 部署：push 到 `feature/instabox` 由 Git 集成自动部署，或 `pnpm run deploy`
+3. 设置 secrets：`ACCESS_TOKEN`、`RSS_BOX_TOKEN`、`RSS_BOX_URL`、provider 的 `{NAME}_API_KEY`
+4. 部署：push 到 `feature/instabox` 由 Git 集成自动部署，或 `pnpm run deploy`
 
 ### instabox box（Docker，只跑预构建产物）
 1. 创建 box：`instabox create --name general --user inobit`

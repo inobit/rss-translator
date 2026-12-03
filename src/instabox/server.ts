@@ -4,7 +4,7 @@
  * 作用：唯一执行 cheerio 提取与 LLM 翻译的一方。入口从环境变量构造 WorkerEnv
  * （复用 src/storage/kv-rest.ts.createVpsEnv() 读写 CF KV）。
  *
- * 鉴权：所有端点校验 header `X-Instabox-Token === env.INSTABOX_TOKEN`。
+ * 鉴权：所有端点校验 header `X-Box-Token === env.RSS_BOX_TOKEN`。
  *
  * 端点：
  *   GET  /health         健康检查（无需鉴权）
@@ -39,11 +39,11 @@ function resolveWatchdogMs(env: WorkerEnv): number {
   return Number.isFinite(v) && v > 0 ? v : DEFAULT_WATCHDOG_MS;
 }
 
-/** 从 Runner token（与 INSTABOX_TOKEN 从同一处读取）校验共享鉴权 */
+/** 校验 Worker ⇄ box 的共享鉴权（Worker 发 header `X-Box-Token`） */
 function buildAuthHeaderGuard(app: Hono<{ Bindings: WorkerEnv }>, token: string) {
   app.use('*', async (c, next) => {
     if (c.req.path === '/health') return next();
-    const headerToken = c.req.header('X-Instabox-Token');
+    const headerToken = c.req.header('X-Box-Token');
     if (headerToken && token && headerToken === token) {
       return next();
     }
@@ -58,7 +58,7 @@ function buildAuthHeaderGuard(app: Hono<{ Bindings: WorkerEnv }>, token: string)
 export function createBoxServer(env: WorkerEnv) {
   const app = new Hono<{ Bindings: WorkerEnv }>();
   const logger = createLogger(env);
-  const token = env.INSTABOX_TOKEN ?? '';
+  const token = env.RSS_BOX_TOKEN ?? '';
   const watchdogMs = resolveWatchdogMs(env);
 
   app.get('/health', (c) => {
@@ -147,7 +147,7 @@ export async function startBoxServer(): Promise<{ port: number }> {
     throw err;
   }
 
-  const port = Number(process.env.INSTABOX_PORT ?? 8788);
+  const port = Number(process.env.RSS_BOX_PORT ?? 8788);
   const app = createBoxServer(env);
 
   // 轻量 Node HTTP server（不引入 @hono/node-server 依赖）

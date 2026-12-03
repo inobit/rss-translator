@@ -49,8 +49,8 @@ export function registerRawRoute(app: Hono<{ Bindings: WorkerEnv }>) {
     }
 
     // 2) miss：转发到 box 即时格式化返回（后台翻译写成品）
-    const boxUrl = c.env.INSTABOX_BOX_URL;
-    const boxToken = c.env.INSTABOX_TOKEN ?? '';
+    const boxUrl = c.env.RSS_BOX_URL;
+    const boxToken = c.env.RSS_BOX_TOKEN ?? '';
     if (!boxUrl) {
       return c.json({ error: 'Cache miss and box not configured' }, 502);
     }

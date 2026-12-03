@@ -21,8 +21,8 @@ export function registerRssRoute(app: Hono<{ Bindings: WorkerEnv }>) {
     }
 
     const token = c.req.query('token') ?? '';
-    const boxUrl = c.env.INSTABOX_BOX_URL;
-    const boxToken = c.env.INSTABOX_TOKEN ?? '';
+    const boxUrl = c.env.RSS_BOX_URL;
+    const boxToken = c.env.RSS_BOX_TOKEN ?? '';
 
     // targetLang 与 box 写成品 RSS 的 key 一致：轻量读 config（不跑 cheerio/LLM）
     const config = await getConfig(c.env);

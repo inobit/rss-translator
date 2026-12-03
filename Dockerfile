@@ -9,5 +9,5 @@ ENV NODE_ENV=production
 COPY dist-box ./dist-box
 
 EXPOSE 8788
-ENV INSTABOX_PORT=8788
+ENV RSS_BOX_PORT=8788
 CMD ["node", "/app/dist-box/box-server.js"]

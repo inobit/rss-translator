@@ -8,8 +8,8 @@
  *
  * 环境变量（.env）：
  *   CLOUDFLARE_ACCOUNT_ID / CF_KV_API_TOKEN / CF_KV_CONFIG_ID / CF_KV_CACHE_ID
- *   INSTABOX_TOKEN — 共享鉴权 token（与 Worker 的 secret 同值）
- *   INSTABOX_PORT  — 监听端口（默认 8788）
+ *   RSS_BOX_TOKEN — Worker ⇄ box 共享鉴权 token（与 Worker 的 secret 同值）
+ *   RSS_BOX_PORT  — 监听端口（默认 8788）
  *   各 provider API key（如 DEEPSEEK_API_KEY）
  */
 

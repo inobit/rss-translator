@@ -3,9 +3,10 @@
  * 本模块刻意不依赖任何 cheerio / 翻译 / 解析服务，保证 Worker 包保持「纯读 + 轻量转发」。
  */
 
-/** 通过相对路径 + query（不含 token / origin）构造 box 转发 URL */
+/** 通过相对路径 + query（不含 token / origin）构造 box 转发 URL；容忍 base 末尾多余的 / */
 export function buildForwardUrl(boxUrl: string, path: string, query: string): string {
-  return query ? `${boxUrl}${path}?${query}` : `${boxUrl}${path}`;
+  const base = boxUrl.replace(/\/+$/, '');
+  return query ? `${base}${path}?${query}` : `${base}${path}`;
 }
 
 /**
@@ -18,7 +19,7 @@ export async function makeBoxBytes(
 ): Promise<{ status: number; contentType: string; body: string; boxOk: boolean }> {
   const url = buildForwardUrl(boxUrl, options.path, options.query);
   const headers: Record<string, string> = {};
-  if (options.token) headers['X-Instabox-Token'] = options.token;
+  if (options.token) headers['X-Box-Token'] = options.token;
   if (options.bytes) headers['Content-Type'] = 'application/octet-stream';
 
   let resp: Response;

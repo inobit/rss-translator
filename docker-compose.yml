@@ -12,6 +12,6 @@ services:
     env_file:
       - .env
     environment:
-      INSTABOX_PORT: "8788"
+      RSS_BOX_PORT: "8788"
     # box 侧只读写 KV，无需额外卷
     command: ["node", "/app/dist-box/box-server.js"]
