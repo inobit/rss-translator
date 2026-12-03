@@ -6,6 +6,7 @@
  */
 
 import type { RssSource } from '../types';
+import { type Logger } from '../utils/logger';
 import { parseRssXml } from '../services/rss';
 import { FETCH_USER_AGENT } from './helpers';
 
@@ -35,7 +36,11 @@ async function loadFeed(source: RssSource): Promise<Map<string, string>> {
 }
 
 /** 取某篇文章在源 feed 里的完整 HTML；非全文源或未找到时返回 undefined */
-export async function getFeedArticleHtml(source: RssSource, url: string): Promise<string | undefined> {
+export async function getFeedArticleHtml(
+  source: RssSource,
+  url: string,
+  logger?: Logger,
+): Promise<string | undefined> {
   if (!source.fulltext_from_feed) return undefined;
 
   const entry = caches.get(source.id);
@@ -57,7 +62,9 @@ export async function getFeedArticleHtml(source: RssSource, url: string): Promis
 
   try {
     return (await pending).get(url);
-  } catch {
+  } catch (e) {
+    // 全文源 feed 拉不到 → 后续会回退去抓原站（被反爬的站点会直接失败），必须留痕
+    logger?.warn(`[feed-content] load feed failed for ${source.id}: ${(e as Error).message}`);
     return undefined;
   }
 }

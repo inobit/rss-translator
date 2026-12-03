@@ -41,6 +41,7 @@ function resolveWatchdogMs(env: WorkerEnv): number {
 
 /** 校验 Worker ⇄ box 的共享鉴权（Worker 发 header `X-Box-Token`） */
 function buildAuthHeaderGuard(app: Hono<{ Bindings: WorkerEnv }>, token: string) {
+  const logger = createLogger();
   app.use('*', async (c, next) => {
     if (c.req.path === '/health') return next();
     const headerToken = c.req.header('X-Box-Token');
@@ -51,6 +52,8 @@ function buildAuthHeaderGuard(app: Hono<{ Bindings: WorkerEnv }>, token: string)
     if (token && c.req.query('token') === token) {
       return next();
     }
+    // 鉴权失败一定要留痕：两端 token 不一致时 Worker 侧只看得到 502
+    logger.warn(`[auth] 401 ${c.req.method} ${c.req.path} (${headerToken ? 'bad header token' : 'no token'})`);
     return c.json({ error: 'Unauthorized' }, 401);
   });
 }
@@ -70,6 +73,8 @@ export function createBoxServer(env: WorkerEnv) {
   app.post('/run', async (c) => {
     const mode = (c.req.query('mode') as 'full' | 'meta' | 'articles') ?? 'full';
     const deadline = Date.now() + watchdogMs;
+    // 先落一条日志：证明 cron / 手动触发真的到达了 box（否则「没日志」无法区分是没唤醒还是没活干）
+    logger.info(`[run] accepted mode=${mode} watchdog=${Math.round(watchdogMs / 60000)}m`);
     // 202 立即返回，后台执行
     const task = (async () => {
       const config = await getConfig(env);
@@ -94,12 +99,16 @@ export function createBoxServer(env: WorkerEnv) {
     if (!config) return c.json({ error: 'No config' }, 500);
     try {
       const xml = await getOrBuildRssOut(env, source ?? '', config);
-      if (!xml) return c.json({ error: `Failed to build RSS for ${source}` }, 502);
+      if (!xml) {
+        logger.warn(`[forward/meta] build failed: ${source}`);
+        return c.json({ error: `Failed to build RSS for ${source}` }, 502);
+      }
       return new Response(xml, {
         headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' },
       });
     } catch (e) {
       const err = e as Error;
+      logger.warn(`[forward/meta] error (${source}): ${err.message}`);
       return c.json({ error: err.message }, 400);
     }
   });
@@ -118,6 +127,7 @@ export function createBoxServer(env: WorkerEnv) {
       });
     } catch (e) {
       const err = e as Error;
+      logger.warn(`[forward/article] error (${source}): ${err.message} ${decoded}`);
       return c.json({ error: err.message }, 502);
     }
   });

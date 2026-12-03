@@ -37,7 +37,7 @@ import {
   type MetaTextData,
   type TranslatedMeta,
 } from './helpers';
-import { createLogger } from '../utils/logger';
+import { createLogger, type Logger } from '../utils/logger';
 import { mergeBySourceOrder, itemIdentity } from './merge-order';
 import { getFeedArticleHtml } from './feed-content';
 
@@ -95,14 +95,16 @@ function sourceEnabled(s: RssSource): boolean {
   return s.enabled !== false;
 }
 
-async function fetchRssParsed(url: string): Promise<ParsedRss | null> {
+async function fetchRssParsed(url: string, logger: Logger): Promise<ParsedRss | null> {
   const resp = await fetchBounded(url, { headers: { 'User-Agent': FETCH_USER_AGENT } });
   if (!resp.ok) {
-    console.warn(`[rss] feed fetch failed: ${resp.status} ${url}`);
+    logger.warn(`feed fetch failed: ${resp.status} ${url}`);
     return null;
   }
   const xml = await resp.text();
-  return parseRssXml(xml);
+  const parsed = parseRssXml(xml);
+  if (!parsed) logger.warn(`feed parse failed: ${url} (${xml.length} bytes)`);
+  return parsed;
 }
 
 /** 组装单源成品 RSS XML（文章 link 相对路径，不含 token/domain）。翻译 title/desc 通过 merged meta 覆盖。 */
@@ -152,20 +154,21 @@ export async function translateAndCacheRssOut(
 ): Promise<number> {
   const logger = createLogger(env);
   const targetLang = config.defaults?.target_lang ?? 'ZH';
-  const xml = await fetchRssXml(source.url);
-  if (!xml) {
-    logger.warn(`Failed to fetch RSS for ${source.id}`);
+  const xml = await fetchRssXml(source.url, logger);
+  if (!xml) return 0;   // 具体状态已在 fetchRssXml 里 warn
+  const parsed = parseRssXml(xml);
+  if (!parsed) {
+    logger.warn(`feed parse failed: ${source.id} (${xml.length} bytes)`);
     return 0;
   }
-  const parsed = parseRssXml(xml);
-  if (!parsed) return 0;
 
   const items = parsed.channel.items;
 
   // translate=false：不翻译，只组装成品并对比（无需读记忆表）
   if (!source.translate) {
     const outXml = assembleRssOut(source, parsed, null);
-    await writeIfChanged(env, source.id, targetLang, outXml, config);
+    const wrote = await writeIfChanged(env, source.id, targetLang, outXml, config);
+    logger.info(`[meta] ${source.id}: items=${items.length} new=0 → ${wrote ? 'wrote' : 'unchanged'}`);
     return 0;
   }
 
@@ -224,24 +227,34 @@ export async function translateAndCacheRssOut(
   );
 
   const outXml = assembleRssOut(source, parsed, merged);
-  await writeIfChanged(env, source.id, targetLang, outXml, config);
-  if (uncached.length > 0) {
-    logger.info(`RSS output updated: ${source.id} (${uncached.length} new)`);
-  }
+  const wrote = await writeIfChanged(env, source.id, targetLang, outXml, config);
+  logger.info(`[meta] ${source.id}: items=${items.length} new=${uncached.length} → ${wrote ? 'wrote' : 'unchanged'}`);
   return uncached.length;
 }
 
 /**
- * 比较用的归一化：剔除易变的 lastBuildDate。
- * 源站可能周期刷新该时间戳，不剔除的话「内容未变也会判定为变化」，KV 写入优化失效。
+ * 比较用的归一化：剔除易变的时间戳。
+ *
+ * - channel 级的 pubDate / dc:date 是「feed 生成时间」，每次抓取都等于当前时间
+ *   （theguardian.com 就是这样），不剔除则每轮都判定「内容变了」→ 每轮白写一次 KV。
+ * - lastBuildDate 同理（BBC 等）。
+ * - item 自己的 pubDate / dc:date 保留：文章发布时间变化是真实内容变化。
  */
 function normalizeForCompare(xml: string): string {
-  return xml.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/g, '<lastBuildDate/>');
+  const itemStart = xml.indexOf('<item>');
+  const head = (itemStart >= 0 ? xml.slice(0, itemStart) : xml).replace(
+    /<(pubDate|lastBuildDate|dc:date)>[^<]*<\/\1>/g,
+    '<$1/>',
+  );
+  const body = itemStart >= 0 ? xml.slice(itemStart) : '';
+  return head + body.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/g, '<lastBuildDate/>');
 }
 
 /**
  * 只在成品实质内容变化（或尚无缓存）时写 KV。
  * 避免每轮无脑重写全部源——KV 免费计划仅 1000 写入/天，全量重写会直接打满。
+ *
+ * @returns true = 实际写了 KV；false = 内容未变，跳过
  */
 async function writeIfChanged(
   env: WorkerEnv,
@@ -249,12 +262,10 @@ async function writeIfChanged(
   targetLang: string,
   outXml: string,
   config: RssConfig,
-): Promise<void> {
-  const logger = createLogger(env);
+): Promise<boolean> {
   const existing = await getRssOutCache(env, sourceId, targetLang);
   if (existing !== null && normalizeForCompare(existing) === normalizeForCompare(outXml)) {
-    logger.debug(`RSS output unchanged, skip write: ${sourceId}`);
-    return;
+    return false;
   }
   await setRssOutCache(
     env,
@@ -263,13 +274,13 @@ async function writeIfChanged(
     outXml,
     daysToSec(config.defaults?.rss_cache_ttl),
   );
-  logger.info(`RSS output cached: ${sourceId}`);
+  return true;
 }
 
-async function fetchRssXml(url: string): Promise<string | null> {
+async function fetchRssXml(url: string, logger: Logger): Promise<string | null> {
   const resp = await fetchBounded(url, { headers: { 'User-Agent': FETCH_USER_AGENT } });
   if (!resp.ok) {
-    console.warn(`[rss] feed fetch failed: ${resp.status} ${url}`);
+    logger.warn(`feed fetch failed: ${resp.status} ${url}`);
     return null;
   }
   return resp.text();
@@ -310,7 +321,7 @@ export async function translateAndCacheArticle(
   const llmProvider = primary?.type === 'llm' ? primary.config : undefined;
   const deeplxProvider = primary?.type === 'deeplx' ? primary.config : undefined;
   const cloudflareProvider = primary?.type === 'cloudflare' ? primary.config : undefined;
-  const preloadedHtml = await getFeedArticleHtml(source, url);
+  const preloadedHtml = await getFeedArticleHtml(source, url, logger);
 
   try {
     const html = await fetchAndTranslatePage(
@@ -351,7 +362,7 @@ export async function formatAndCacheArticle(
   }
 
   try {
-    const preloadedHtml = await getFeedArticleHtml(source, url);
+    const preloadedHtml = await getFeedArticleHtml(source, url, logger);
     const { html } = await fetchAndRenderPage(url, env, source.id, preloadedHtml);
     await setArticleCache(env, source.id, url, targetLang, html, daysToSec(config.defaults?.article_cache_ttl));
     logger.info(`Article formatted & cached: ${url}`);
@@ -372,21 +383,28 @@ export async function getOrBuildRssOut(
   const source = config.sources.find((s) => s.id === sourceId);
   if (!source) throw new Error(`Source not found: ${sourceId}`);
   const targetLang = config.defaults?.target_lang ?? 'ZH';
+  const logger = createLogger(env);
 
   const cached = await getRssOutCache(env, sourceId, targetLang);
   if (cached) return cached;
 
   // 后台翻译 + 写成品
+  logger.info(`[forward/meta] miss, build on demand (untranslated): ${sourceId}`);
   if (await tryMarkRssPending(env, sourceId, targetLang)) {
     translateAndCacheRssOut(env, source, config)
       .catch(() => {})
       .finally(() => { });
+  } else {
+    logger.info(`[forward/meta] rebuild already in flight: ${sourceId}`);
   }
 
   // miss 现场返回未翻译成品
-  const xml = await fetchRssXml(source.url);
+  const xml = await fetchRssXml(source.url, logger);
   const parsed = xml ? parseRssXml(xml) : null;
-  if (!parsed) return null;
+  if (!parsed) {
+    logger.warn(`[forward/meta] build failed: ${sourceId}`);
+    return null;
+  }
   return assembleRssOut(source, parsed, null);
 }
 
@@ -400,6 +418,7 @@ export async function getOrBuildArticleHtml(
   const source = config.sources.find((s) => s.id === sourceId);
   if (!source) throw new Error(`Source not found: ${sourceId}`);
   const targetLang = config.defaults?.target_lang ?? 'ZH';
+  const logger = createLogger(env);
 
   const cached = await getArticleCache(env, sourceId, url, targetLang);
   if (cached) return cached;
@@ -408,14 +427,17 @@ export async function getOrBuildArticleHtml(
   // claim 失败（已有 pending/缓存）则跳过后台翻译（已有别的 run 在翻）。
   const claimed = await tryMarkArticlePending(env, source.id, url, targetLang);
   if (!claimed) {
+    logger.info(`[forward/article] miss but claim busy, render original only: ${url}`);
     // 未 claim 成功仍应现场渲染返回原文，只是不启动后台补译
-    const preloadedHtml = await getFeedArticleHtml(source, url);
+    const preloadedHtml = await getFeedArticleHtml(source, url, logger);
     const { html: rendered } = await fetchAndRenderPage(url, env, sourceId, preloadedHtml);
     return rendered;
   }
 
+  logger.info(`[forward/article] miss, render original + translate in background: ${url}`);
+
   // claim 成功：渲染（若 render 失败借助 PENDING_TTL 60s 自动失效，循环有兜底）
-  const preloadedHtml = await getFeedArticleHtml(source, url);
+  const preloadedHtml = await getFeedArticleHtml(source, url, logger);
   const { html } = await fetchAndRenderPage(url, env, sourceId, preloadedHtml);
 
   // 后台写成品：translate_body !== false 才翻译正文；false 直接用已渲染结果写缓存
@@ -488,18 +510,23 @@ async function runScheduledInner(
   const targetLang = config.defaults?.target_lang ?? 'ZH';
   const sourcesPerRun = config.defaults?.sources_per_run ?? DEFAULT_SOURCES_PER_RUN;
   const articlesPerSource = config.defaults?.articles_per_source ?? DEFAULT_ARTICLES_PER_SOURCE;
+  const startedAt = Date.now();
 
   // enabled !== false 的源全部参与：translate=false 只是不调 LLM，仍要刷新成品
   const activeSources = config.sources.filter(sourceEnabled);
-  let processed = 0;
+  let metaNew = 0;      // 本轮新增译文条数
+  let articlesDone = 0; // 本轮处理的正文篇数
 
   if (opts.mode === 'meta' || opts.mode === 'full') {
     // 每轮都重建成品 RSS：新增条目靠记忆表去重（不重复调 LLM），成品靠 writeIfChanged
     // 去重（内容未变不写 KV）。绝不能用「记忆表是否存在」之类的持久状态当闸门，
     // 否则记忆表一落地成品 XML 就永久冻结。
     for (const source of activeSources) {
-      if (Date.now() > opts.deadline) break;
-      processed += await translateAndCacheRssOut(env, source, config);
+      if (Date.now() > opts.deadline) {
+        logger.warn(`[meta] deadline hit, skip remaining sources`);
+        break;
+      }
+      metaNew += await translateAndCacheRssOut(env, source, config);
     }
   }
 
@@ -519,7 +546,7 @@ async function runScheduledInner(
     const concurrency = resolveConcurrency(env);
     for (const source of windowSources) {
       if (Date.now() > opts.deadline) { interrupted = true; break; }
-      const parsed = await fetchRssParsed(source.url);
+      const parsed = await fetchRssParsed(source.url, logger);
       if (!parsed) continue;
       // translate_body=false：只格式化正文，不调 LLM
       const needTranslateBody = source.translate_body !== false;
@@ -533,6 +560,10 @@ async function runScheduledInner(
         if (cached) continue;
         targets.push(item.link);
       }
+      logger.info(
+        `[articles] ${source.id}: items=${parsed.channel.items.length} targets=${targets.length}` +
+          `${needTranslateBody ? '' : ' (format only)'}`,
+      );
 
       // 并发处理（并发度可配，默认 5）。watchdog 到点仅停止发起新任务，
       // 已在飞行的请求会自然跑完——避免将半成品丢给下一轮重复抓取。
@@ -544,20 +575,26 @@ async function runScheduledInner(
         } else {
           await formatAndCacheArticle(env, source, link, config);
         }
-        processed++;
+        articlesDone++;
       });
     }
 
     // 仅在完整跑完本窗口时才推进游标，避免 deadline 提前中断丢源；
     // 中断则保留当前游标，下一轮重新覆盖这些源。
     // 取舍：低频单 box 场景下 read-then-write 无并发竞争；配合「中断不推进」保证按期按序覆盖不丢源。
-    if (!interrupted) {
+    if (interrupted) {
+      logger.warn(`[articles] deadline hit, stop scheduling new articles (cursor kept at ${cursor})`);
+    } else {
       await writeCursor(env, cursor + sourcesPerRun);
+      logger.info(`[articles] cursor ${cursor} → ${cursor + sourcesPerRun}`);
     }
   }
 
-  logger.info(`[instabox] run ${opts.mode} complete: processed=${processed}`);
-  return { processed, mode: opts.mode };
+  logger.info(
+    `[instabox] run ${opts.mode} complete: meta_new=${metaNew} articles=${articlesDone}` +
+      ` in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+  );
+  return { processed: metaNew + articlesDone, mode: opts.mode };
 }
 
 // ============ /merge 汇总 ============
@@ -585,9 +622,16 @@ export async function buildMergedRss(
   for (const source of config.sources) {
     if (!sourceEnabled(source)) continue;
     const out = await getRssOutCache(env, source.id, targetLang);
-    if (!out) continue;
+    if (!out) {
+      // 正常情况（源还没建过成品）；用 debug 避免读者轮询时刷日志
+      logger.debug(`[merge] no cached feed, skip: ${source.id}`);
+      continue;
+    }
     const parsed = parseRssXml(out);
-    if (!parsed) continue;
+    if (!parsed) {
+      logger.warn(`[merge] cached feed is not parseable: ${source.id}`);
+      continue;
+    }
     if (!firstLink && typeof parsed.channel.link === 'string') {
       firstLink = parsed.channel.link;
     }

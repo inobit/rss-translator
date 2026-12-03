@@ -217,6 +217,26 @@ theguardian.com 的 WAF 会对比 UA 声明与 TLS/请求头指纹，不像真�
 | `translate: false` | 不翻译元信息，**但成品仍定时刷新** |
 | `translate_body: false` | 不翻译正文，**只格式化并缓存原文 HTML** |
 
+### 日志（box 容器）
+
+每轮正常输出（`LOG_LEVEL=info`）应能看出「每个源都被处理了」：
+
+```
+[run] accepted mode=full watchdog=30m          ← cron/手动触发到达
+[meta] bbc-world: items=29 new=0 → unchanged   ← 每源一行（wrote / unchanged）
+[articles] bbc-world: items=29 targets=2        ← 每源一行（待抓正文数）
+Article translated & cached: <url>              ← 逐篇
+[articles] cursor 1190 → 1200
+[instabox] run full complete: meta_new=0 articles=2 in 41.3s
+```
+
+异常必须留痕（否则 Worker 侧只能看到 502）：`feed fetch failed: <status> <url>`、`feed parse failed`、
+`[auth] 401 <method> <path>`、`[forward/meta|article] error …`、`meta translate partial: n/m`、
+`meta pruned: <sourceId> (-N, left M)`。
+
+`docker-compose.yml` 里配了日志轮转（`json-file` + `max-size=20m` + `max-file=3`），
+不配的话每 3 小时一轮的日志会把 box 磁盘慢慢写满。
+
 ### KV 写入纪律
 
 KV 免费计划仅 1000 写入/天。成品写入前先比较内容，未变则跳过（`writeIfChanged`）；

@@ -118,7 +118,7 @@ export async function translateMetaTexts(
     return uncached.map(() => ({ title: '', description: '' }));
   }
 
-  return uncached.map((u, i) => {
+  const mapped = uncached.map((u, i) => {
     const title = results[i * 2] || '';
     const description = results[i * 2 + 1] || '';
     // 逐字段判断：translateTexts 对缺失结果会回填原文，所以「等于原文」= 这段没译出来。
@@ -129,6 +129,13 @@ export async function translateMetaTexts(
       description: u.description && description !== u.description ? description : '',
     };
   });
+
+  // 部分条目啥也没译出来（返回了原文/空）→ 留空给下一轮重试，但要留痕
+  const empty = mapped.filter((m) => !m.title && !m.description).length;
+  if (empty > 0) {
+    logger.warn(`meta translate partial: ${empty}/${mapped.length} entries got nothing, retry next round`);
+  }
+  return mapped;
 }
 
 /** 裁剪保护：本次解析出的条目太少（上游抽风返半截 feed）就跳过裁剪，避免把记忆表清空 */
