@@ -131,13 +131,18 @@ export async function translateMetaTexts(
   });
 }
 
-/** 把翻译结果写回 per-source meta 缓存，并返回更新后的映射（用于 merge 记忆） */
+/** 裁剪保护：本次解析出的条目太少（上游抽风返半截 feed）就跳过裁剪，避免把记忆表清空 */
+const PRUNE_MIN_ALIVE = 5;
+
 /**
  * 把翻译结果写回 per-source meta 缓存，并返回更新后的映射。
  *
  * entries 是「未缓存条目」的 (link, 翻译) 配对——必须用未缓存条目的原索引取 link，
  * 不能直接按数组位置对应全部 items，否则翻译会写到错误的 urlHash 上。
- * 只有实际新增翻译时才写 KV（避免无谓写消耗 KV 写入配额）。
+ *
+ * aliveHashes 是当前这轮 feed 里还存在的条目 hash：传入后会做滑动窗口裁剪，
+ * 删掉已经滚出 feed 的历史条目（否则记忆表只增不减，写/读都越来越慢）。
+ * 裁剪和新增共用一次 KV 写，不会产生额外写入。
  */
 export async function writeMetaBack(
   env: WorkerEnv,
@@ -146,6 +151,7 @@ export async function writeMetaBack(
   memory: Record<string, TranslatedMeta> | null,
   targetLang: string,
   ttl: number,
+  aliveHashes?: Set<string>,
 ): Promise<Record<string, TranslatedMeta>> {
   const merged = memory ?? {};
   let changed = 0;
@@ -164,8 +170,22 @@ export async function writeMetaBack(
     merged[hash] = next;
     changed++;
   }
-  if (changed > 0) {
+
+  // 滑动窗口：feed 本身就是最近 N 条，不在其中的 hash 永不再用
+  let pruned = 0;
+  if (aliveHashes && aliveHashes.size >= PRUNE_MIN_ALIVE) {
+    for (const hash of Object.keys(merged)) {
+      if (aliveHashes.has(hash)) continue;
+      delete merged[hash];
+      pruned++;
+    }
+  }
+
+  if (changed > 0 || pruned > 0) {
     await setRssMeta(env, sourceId, targetLang, merged, ttl);
+    if (pruned > 0) {
+      createLogger(env).info(`meta pruned: ${sourceId} (-${pruned}, left ${Object.keys(merged).length})`);
+    }
   }
   return merged;
 }

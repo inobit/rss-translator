@@ -208,7 +208,20 @@ export async function translateAndCacheRssOut(
     link: items[u.index]?.link ?? '',
     meta: translated[i],
   }));
-  const merged = await writeMetaBack(env, source.id, entries, memory, targetLang, daysToSec(config.defaults?.rss_cache_ttl));
+  // 当前 feed 的 hash 集合 = 记忆表的滑动窗口（滚出去的条目会被裁掉）
+  const aliveHashes = new Set<string>();
+  for (const item of items) {
+    if (item.link) aliveHashes.add(urlHash(item.link));
+  }
+  const merged = await writeMetaBack(
+    env,
+    source.id,
+    entries,
+    memory,
+    targetLang,
+    daysToSec(config.defaults?.rss_cache_ttl),
+    aliveHashes,
+  );
 
   const outXml = assembleRssOut(source, parsed, merged);
   await writeIfChanged(env, source.id, targetLang, outXml, config);
