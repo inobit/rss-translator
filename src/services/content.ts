@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { createLogger } from '../utils/logger';
+import { USER_AGENT } from '../instabox/helpers';
 import type { WorkerEnv } from '../types';
 import { translateTexts, type LlmProviderConfig, type CloudflareProviderConfig, type ResolvedProvider } from './translate';
 
@@ -2184,7 +2185,7 @@ export async function fetchAndTranslatePage(
   if (!html) {
     logger.info(`Fetching article: ${url}`);
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.199 Safari/537.36' },
+      headers: { 'User-Agent': USER_AGENT },
     });
     if (!resp.ok) throw new Error(`Failed to fetch article: ${resp.status}`);
     html = await resp.text();
@@ -2217,7 +2218,7 @@ export async function fetchAndRenderPage(
   if (!html) {
     logger.info(`Fetching article (no translate): ${url}`);
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.199 Safari/537.36' },
+      headers: { 'User-Agent': USER_AGENT },
     });
     if (!resp.ok) throw new Error(`Failed to fetch article: ${resp.status}`);
     html = await resp.text();
@@ -2242,7 +2243,7 @@ export async function fetchAndExtractContent(
   let html = preloadedHtml;
   if (!html) {
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.199 Safari/537.36' },
+      headers: { 'User-Agent': USER_AGENT },
     });
     if (!resp.ok) throw new Error(`Failed to fetch article: ${resp.status}`);
     html = await resp.text();

@@ -7,7 +7,7 @@
 
 import type { RssSource } from '../types';
 import { parseRssXml } from '../services/rss';
-import { USER_AGENT } from './helpers';
+import { FEED_USER_AGENT } from './helpers';
 
 interface FeedCache {
   url: string;
@@ -21,7 +21,7 @@ const caches = new Map<string, FeedCache>();
 
 async function loadFeed(source: RssSource): Promise<Map<string, string>> {
   const resp = await fetch(source.url, {
-    headers: { 'User-Agent': USER_AGENT, Accept: 'application/rss+xml, application/xml, text/xml' },
+    headers: { 'User-Agent': FEED_USER_AGENT, Accept: 'application/rss+xml, application/xml, text/xml' },
     signal: AbortSignal.timeout(30_000),
   });
   if (!resp.ok) throw new Error(`feed fetch failed: ${resp.status}`);

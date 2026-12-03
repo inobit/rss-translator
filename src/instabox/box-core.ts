@@ -29,7 +29,7 @@ import {
 } from '../services/content';
 import { getSourceEngines, resolveProviders } from '../services/translate';
 import {
-  USER_AGENT,
+  FEED_USER_AGENT,
   fetchBounded,
   daysToSeconds,
   translateMetaTexts,
@@ -96,8 +96,11 @@ function sourceEnabled(s: RssSource): boolean {
 }
 
 async function fetchRssParsed(url: string): Promise<ParsedRss | null> {
-  const resp = await fetchBounded(url, { headers: { 'User-Agent': USER_AGENT } });
-  if (!resp.ok) return null;
+  const resp = await fetchBounded(url, { headers: { 'User-Agent': FEED_USER_AGENT } });
+  if (!resp.ok) {
+    console.warn(`[rss] feed fetch failed: ${resp.status} ${url}`);
+    return null;
+  }
   const xml = await resp.text();
   return parseRssXml(xml);
 }
@@ -251,8 +254,11 @@ async function writeIfChanged(
 }
 
 async function fetchRssXml(url: string): Promise<string | null> {
-  const resp = await fetchBounded(url, { headers: { 'User-Agent': USER_AGENT } });
-  if (!resp.ok) return null;
+  const resp = await fetchBounded(url, { headers: { 'User-Agent': FEED_USER_AGENT } });
+  if (!resp.ok) {
+    console.warn(`[rss] feed fetch failed: ${resp.status} ${url}`);
+    return null;
+  }
   return resp.text();
 }
 
