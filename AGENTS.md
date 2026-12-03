@@ -206,8 +206,8 @@ key  = "cache:article:v1:a3f2b1c0:ZH"
 4. **文章**：round-robin 选 `sources_per_run` 个源 × 每源 `articles_per_source` 篇；`translate_body !== false` 走翻译，`false` 只格式化原文；逐篇 `tryMarkArticlePending` 去重（转发与定时同时触达同一 url 时保底）
 5. 未缓存 → 抓取原文 → cheerio 提取 →（按需 LLM 翻译）→ 渲染 HTML → 写 KV 成品
 
-抓 feed 与抓正文的 UA 必须分开：feed 用 `FEED_USER_AGENT`（产品型），正文用 `USER_AGENT`（浏览器）。
-theguardian.com 对「浏览器 UA + 数据中心 IP」直接 403，混用会让该源成品永远不更新。
+抓 feed 和文章正文统一用 `FETCH_USER_AGENT`（产品型 `RSS-Translator/1.0 ...`），不要用 Mozilla/Chrome 伪造浏览器：
+theguardian.com 的 WAF 会对比 UA 声明与 TLS/请求头指纹，不像真浏览器就 403（feed 和正文都中招）。
 
 ### 开关语义
 

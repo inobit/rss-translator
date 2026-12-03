@@ -17,16 +17,14 @@ import {
 
 export { buildForwardUrl, makeBoxBytes };
 
-/** 抓文章正文用的 UA（部分站点对非浏览器 UA 反爬） */
-export const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.199 Safari/537.36';
-
 /**
- * 抓 RSS feed 用的中性（产品型）UA。
- * theguardian.com 对「伪造的浏览器 UA + 数据中心 IP」直接返 403，feed 抓不到 → 成品永远不更新，
- * 所以 feed 请求必须用产品型 UA，不能复用上面的浏览器 UA；正文抓取仍用 USER_AGENT。
+ * 抓 feed 与文章正文统一用产品型 UA。
+ *
+ * 不能用 Mozilla/Chrome 这类「自称浏览器」的 UA 伪造浏览器：theguardian.com 的 WAF 会对比
+ * UA 声明与 TLS/请求头指纹，不像真浏览器就直接 403（feed 和正文都会中招），
+ * 而产品型 UA 对 BBC / 卫报 / 路透镜像 / anyfeeder 都放行，并发下也稳定。
  */
-export const FEED_USER_AGENT = 'RSS-Translator/1.0 (+https://rss.opts.ccwu.cc)';
+export const FETCH_USER_AGENT = 'RSS-Translator/1.0 (+https://rss.opts.ccwu.cc)';
 
 /** 带超时的 fetch */
 export async function fetchBounded(
