@@ -62,6 +62,7 @@ src/
 │   ├── rss.ts         # GET /rss — 纯读 KV 成品 XML，miss 转 box；相对 link 动态补 origin/token
 │   ├── raw.ts         # GET /raw — 纯读 KV 成品 HTML，miss 转 box；域名白名单校验
 │   ├── merge.ts       # GET /merge — 转发 box 组装合并 feed，补全相对链接
+│   ├── favicon.ts     # GET /favicon.ico — 站点图标（免鉴权，长缓存）
 │   ├── link-rewrite.ts # 成品 XML 相对 /raw 链接 → 绝对地址 + token（rss/merge 共用）
 │   └── refresh.ts     # GET /refresh — 保留但未注册（box 替代）
 ├── middleware/

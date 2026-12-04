@@ -10,6 +10,7 @@ Cloudflare Worker 上的 RSS 翻译代理：Worker 纯读 KV 成品，instabox b
 GET /rss?source=bbc-world&token=<ACCESS_TOKEN>          → 翻译后的 RSS XML
 GET /raw?url=...&source=bbc-world&token=<ACCESS_TOKEN>  → 翻译后的文章 HTML
 GET /merge?token=<ACCESS_TOKEN>                          → 所有源合并后的单一 RSS
+GET /favicon.ico                                        → 站点图标（免 token）
 ```
 
 把 `/rss` 链接导入任意 RSS 阅读器即可；想一个 feed 看全部源就用 `/merge`。
