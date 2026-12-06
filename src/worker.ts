@@ -5,6 +5,7 @@ import { authMiddleware } from './middleware/auth';
 import { registerRssRoute } from './routes/rss';
 import { registerRawRoute } from './routes/raw';
 import { registerMergeRoute } from './routes/merge';
+import { registerTriggerRoute } from './routes/trigger';
 import { registerFaviconRoute } from './routes/favicon';
 // import { registerRefreshRoute } from './routes/refresh';        // 见下方注释
 
@@ -22,6 +23,7 @@ app.get('/health', (c) => {
 app.use('/rss', authMiddleware);
 app.use('/raw', authMiddleware);
 app.use('/merge', authMiddleware);
+app.use('/trigger', authMiddleware);
 app.use('/refresh', authMiddleware);
 
 // 站点图标（免鉴权，浏览器请求不带 token）
@@ -30,6 +32,7 @@ registerFaviconRoute(app);
 registerRssRoute(app);
 registerRawRoute(app);
 registerMergeRoute(app);
+registerTriggerRoute(app);
 // ================================================================
 // [VPS 迁移后回退旧版] 若需人工刷新，取消下面注释：
 //   registerRefreshRoute(app);
