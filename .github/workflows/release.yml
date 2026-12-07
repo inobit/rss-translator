@@ -35,17 +35,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate version consistency
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          TAG_VERSION=${GITHUB_REF#refs/tags/v}
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Version mismatch: tag is v$TAG_VERSION but package.json is $PKG_VERSION"
-            exit 1
-          fi
-          echo "✅ Version consistency check passed: v$TAG_VERSION"
-
       - name: Build box bundle
         run: pnpm build:box
 

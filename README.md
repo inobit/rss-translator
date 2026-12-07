@@ -237,12 +237,12 @@ pnpm run lint
 打 tag 触发 GitHub Actions，构建 box server 产物并发布 Release：
 
 ```bash
-# tag 版本必须与 package.json version 一致
+# 版本以 tag 为准（package.json version 为占位 0.0.0，不随发版更新）
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-workflow 流程：版本一致性校验 → `pnpm build:box` → 打包 → 创建 GitHub Release。
+workflow 流程：`pnpm build:box` → 打包 → 创建 GitHub Release。
 
 **Release 内容 = box server 部署包**（Worker 由 `wrangler deploy` 从源码构建，不进 Release）：
 
