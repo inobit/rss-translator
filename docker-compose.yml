@@ -1,11 +1,11 @@
-# instabox box 编排
+# box 服务编排
 # 运行：docker compose up -d
 # .env 需包含 CF KV 与 provider key（参考 .env.example）
 
 services:
   box:
     build: .
-    container_name: rss-instabox
+    container_name: rss-box
     restart: unless-stopped
     ports:
       - "8788:8788"

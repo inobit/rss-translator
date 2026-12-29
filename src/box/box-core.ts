@@ -1,5 +1,5 @@
 /**
- * instabox 核心逻辑：解析 / 翻译 / 缓存 的执行者。
+ * box 核心逻辑：解析 / 翻译 / 缓存 的执行者。
  *
  * 角色：唯一执行 cheerio 提取和 LLM 翻译的一方。
  * KV 只存「成品」：整个 RSS XML（cache:rssout:）与文章 HTML（cache:article:）。
@@ -591,7 +591,7 @@ async function runScheduledInner(
   }
 
   logger.info(
-    `[instabox] run ${opts.mode} complete: meta_new=${metaNew} articles=${articlesDone}` +
+    `[box] run ${opts.mode} complete: meta_new=${metaNew} articles=${articlesDone}` +
       ` in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
   );
   return { processed: metaNew + articlesDone, mode: opts.mode };

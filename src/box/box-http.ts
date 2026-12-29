@@ -1,5 +1,5 @@
 /**
- * Worker → instabox box 转发轻量工具。
+ * Worker → box 服务转发轻量工具。
  * 本模块刻意不依赖任何 cheerio / 翻译 / 解析服务，保证 Worker 包保持「纯读 + 轻量转发」。
  */
 
@@ -31,7 +31,7 @@ export async function makeBoxBytes(
     });
   } catch (e) {
     const err = e as Error;
-    console.error(`[instabox] box forward failed: ${err.message}`);
+    console.error(`[box] box forward failed: ${err.message}`);
     return { status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'box unreachable' }), boxOk: false };
   }
 

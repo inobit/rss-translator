@@ -1,5 +1,5 @@
 /**
- * instabox box server 打包配置（可选）
+ * box server 打包配置（可选）
  * 若需把 box-server 编译为单一 JS：`npx vite build --config vite.config.box.ts`
  * 也可不编译，直接用 `node --experimental-strip-types box-server.ts` 运行。
  */

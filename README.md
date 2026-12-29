@@ -1,6 +1,6 @@
 # RSS Translator
 
-Cloudflare Worker 上的 RSS 翻译代理：Worker 纯读 KV 成品，instabox box（Docker）负责解析与 LLM 翻译。
+Cloudflare Worker 上的 RSS 翻译代理：Worker 纯读 KV 成品，box 服务（Docker）负责解析与 LLM 翻译。
 
 兼容 Cloudflare 免费计划（10ms CPU）：Worker 不做 cheerio/LLM，重活全部交给 box。
 
@@ -40,7 +40,7 @@ CF Worker（免费计划，纯读 + 轻量转发）
   └─ cron 0 */3 * * * → POST <RSS_BOX_URL>/run?mode=full（纯触发器，202 即返回）
         │
         ▼
-instabox box（Docker，唯一执行者：cheerio 解析 + LLM 翻译）
+box 服务（Docker，唯一执行者：cheerio 解析 + LLM 翻译）
   ├─ POST /run?mode=full|meta|articles   定时任务，round-robin
   ├─ GET  /forward/meta?source=          单源 RSS 即时组装
   ├─ GET  /forward/article?url=&source=  单篇正文即时格式化
@@ -138,7 +138,7 @@ sources:
 
 ### Worker
 
-已配置 Cloudflare Git 集成（分支 `feature/instabox`），push 即自动构建部署（`npx wrangler deploy`）。
+已配置 Cloudflare Git 集成，push 即自动构建部署（`npx wrangler deploy`）。
 也可本地手动部署：
 
 ```bash
@@ -163,40 +163,41 @@ npx wrangler secret put RSS_BOX_URL      # https://<box-url>（不带路径）
 
 > 换成 var 的话，`wrangler deploy` 会用 `[vars]` 完整替换 Worker 变量，Dashboard 手动加的普通变量会被清掉；secret 不受影响。
 
-### instabox box
+### box 服务
 
-box 只运行预构建产物，不需要源码。
+box 是一个普通 HTTP 服务（Hono + Node 24），只运行预构建产物、不需要源码，也不绑定任何托管平台：
+任何能跑 Docker 的主机都可以部署，只要它能访问外网并用 CF REST API 写 KV。
 
 ```bash
-# 1. 创建 box（首次）
-instabox create --name general --user inobit
+# 1. 构建产物（dist-box/box-server.js）
+make build
 
-# 2. 准备 .env（放到 box 的 BOX_DIR，参考 .env.example）
-#    含 CF KV 凭据 + provider key + RSS_BOX_TOKEN
+# 2. 把 dist-box / Dockerfile / docker-compose.yml 与 .env
+#   （参考 .env.example，含 CF KV 凭据 + provider key + RSS_BOX_TOKEN）放到部署目录
 
-# 3. 构建并部署（本地构建 → 推送 dist-box/Dockerfile/docker-compose.yml → 重启）
-make deploy-box
-
-# 4. 暴露端口拿公网 URL
-instabox port publish general 8788
+# 3. 启动
+docker compose up -d --build
 ```
 
-`make deploy-box` 做的事：
+即三件事：
 1. `pnpm run build:box` → `dist-box/box-server.js`（vite SSR 自包含单文件）
-2. 打包 `dist-box Dockerfile docker-compose.yml` 用 tar 流推送到 box 的 `BOX_DIR`
+2. 把 `dist-box Dockerfile docker-compose.yml .env` 放到部署主机同一目录
 3. `docker compose up -d --build`（镜像只 COPY 产物，秒级重建）
+
+容器监听 `8788`，用它做反代/隧道后把公网地址配到 Worker 的 `RSS_BOX_URL`。
+不想用 Docker 也可以直接 `node --env-file=.env dist-box/box-server.js`（进程托管自选）。
 
 日常运维：
 
 ```bash
-make logs       # docker logs -f
-make health     # curl /health
-make restart    # 仅重启容器
+docker logs -f rss-box                 # 日志
+curl -fsS http://127.0.0.1:8788/health # 健康检查
+docker compose restart                 # 仅重启容器
 ```
 
 ### box 环境变量
 
-见 `.env.example`（模板）与 `docs/instabox.md`。实际值放 box 的 `.env`，**不要提交**。
+见 `.env.example`。实际值放部署目录的 `.env`，**不要提交**。
 
 关键项：
 ```
@@ -258,11 +259,8 @@ rss-box-server-v0.2.0.tar.gz
 box 从 Release 部署（无需源码，也无需在 box 内编译）：
 
 ```bash
-# 本机下载并推到 box
 curl -LO https://github.com/inobit/rss-translator/releases/download/v0.2.0/rss-box-server-v0.2.0.tar.gz
-tar -czf - -C /tmp rss-box-server | instabox exec general --stdin -- \
-  'mkdir -p /data/home/rss-translator && tar -xzf - -C /data/home/rss-translator --strip-components=1'
-
-# 或者日常用 make（从当前仓库构建 + 推送）
-make deploy-box
+mkdir -p /opt/rss-translator && tar -xzf rss-box-server-v0.2.0.tar.gz -C /opt/rss-translator --strip-components=1
+cd /opt/rss-translator && cp .env.example .env   # 填实际值
+cd /opt/rss-translator && docker compose up -d --build
 ```

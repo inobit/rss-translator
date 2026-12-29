@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { createLogger } from '../utils/logger';
-import { FETCH_USER_AGENT } from '../instabox/helpers';
+import { FETCH_USER_AGENT } from '../box/helpers';
 import type { WorkerEnv } from '../types';
 import { translateTexts, type LlmProviderConfig, type CloudflareProviderConfig, type ResolvedProvider } from './translate';
 

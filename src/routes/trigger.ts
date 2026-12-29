@@ -1,7 +1,7 @@
 import type { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { WorkerEnv } from '../types';
-import { makeBoxBytes } from '../instabox/box-http';
+import { makeBoxBytes } from '../box/box-http';
 
 /** /trigger 唤醒 box 的合法模式（与 box POST /run 的 mode 对齐） */
 const TRIGGER_MODES = ['full', 'meta', 'articles'] as const;

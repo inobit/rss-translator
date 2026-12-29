@@ -1,5 +1,5 @@
 /**
- * instabox 共用工具
+ * box 服务共用工具
  *  - USER_AGENT / fetchBounded：带超时的 fetch
  *  - buildForwardUrl / makeBoxBytes：Worker → box 转发用的 URL / 字节串构造
  *  - translateMetaTexts：把一批（title, description）翻译合并回 per-source meta 缓存
@@ -201,7 +201,7 @@ export async function writeMetaBack(
 export function requiredEnv(name: string): string {
   const val = process.env[name];
   if (!val) {
-    console.error(`[instabox] Missing required environment variable: ${name}`);
+    console.error(`[box] Missing required environment variable: ${name}`);
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return val;

@@ -1,5 +1,5 @@
 /**
- * instabox Hono HTTP 服务（Docker box）
+ * box 服务 Hono HTTP 入口（Docker）
  *
  * 作用：唯一执行 cheerio 提取与 LLM 翻译的一方。入口从环境变量构造 WorkerEnv
  * （复用 src/storage/kv-rest.ts.createVpsEnv() 读写 CF KV）。
@@ -13,7 +13,7 @@
  *   GET  /forward/article?url=&source=
  *   GET  /merge          纯读 KV 组装合并 RSS
  *
- * 启动：NODE_ENV=production node src/instabox/server.ts
+ * 启动：NODE_ENV=production node src/box/server.ts
  */
 
 import { Hono } from 'hono';
@@ -153,7 +153,7 @@ export async function startBoxServer(): Promise<{ port: number }> {
     env = createVpsEnv();
   } catch (e) {
     const err = e as Error;
-    console.error(`[instabox] init failed: ${err.message}`);
+    console.error(`[box] init failed: ${err.message}`);
     throw err;
   }
 
@@ -198,7 +198,7 @@ export async function startBoxServer(): Promise<{ port: number }> {
 
   return new Promise((resolve) => {
     server.listen(port, () => {
-      console.log(`[instabox] server listening on :${port}`);
+      console.log(`[box] server listening on :${port}`);
       resolve({ port });
     });
   });

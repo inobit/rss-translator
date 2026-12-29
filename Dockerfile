@@ -1,4 +1,4 @@
-# instabox box 镜像
+# box 服务镜像
 # 运行 CF Worker 的解析/翻译执行者（Hono HTTP 服务），纯 KV 读写。
 # dist-box/ 由渲染镜像之外的构建产出（`pnpm run build:box`），镜像内不执行构建。
 FROM node:24-alpine

@@ -3,7 +3,7 @@ main = "src/worker.ts"
 compatibility_date = "2024-04-01"
 
 # ================================================================
-# [instabox] 定时任务由 CF Worker cron 触发 instabox box 执行。
+# [box] 定时任务由 CF Worker cron 触发 box 执行。
 #   Box 是唯一解析/翻译执行者；Worker 的 scheduled 只触发唤醒请求。
 # ================================================================
 [triggers]

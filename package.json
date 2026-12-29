@@ -2,7 +2,7 @@
   "name": "rss-translator",
   "version": "0.0.0",
   "packageManager": "pnpm@10.26.1",
-  "description": "RSS 订阅翻译代理 — Cloudflare Worker + instabox box",
+  "description": "RSS 订阅翻译代理 — Cloudflare Worker + box 服务",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

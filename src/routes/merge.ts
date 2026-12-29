@@ -1,6 +1,6 @@
 import type { Hono } from 'hono';
 import type { WorkerEnv } from '../types';
-import { makeBoxBytes } from '../instabox/box-http';
+import { makeBoxBytes } from '../box/box-http';
 import { rewriteRelativeLinks } from './link-rewrite';
 
 /**

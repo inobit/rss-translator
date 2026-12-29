@@ -1,11 +1,11 @@
 import type { Hono } from 'hono';
 import type { WorkerEnv } from '../types';
 import { getRssOutCache, getConfig } from '../storage/kv';
-import { makeBoxBytes } from '../instabox/box-http';
+import { makeBoxBytes } from '../box/box-http';
 import { rewriteRelativeLinks } from './link-rewrite';
 
 /**
- * GET /rss — 纯读 KV 成品 XML；miss 转发到 instabox box 即时组装并后台补译。
+ * GET /rss — 纯读 KV 成品 XML；miss 转发到 box 服务即时组装并后台补译。
  *
  * 成品 RSS XML 中文章 <link> 用的是相对路径 `/raw?url=<enc>&source=<id>`（不含 token/domain）。
  * 命中缓存时 worker 用当前请求的 origin 补绝对地址、用当前请求 token 补 &token=，

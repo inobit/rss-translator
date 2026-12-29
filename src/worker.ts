@@ -61,7 +61,7 @@ async function wakeBox(env: WorkerEnv, mode: string): Promise<void> {
 // CF Worker 标准导出（fetch 路由 + scheduled 定时触发）
 const worker = {
   fetch: app.fetch,
-  // [instabox] Cron 定时任务：每 3 小时唤醒 box（mode=full）。
+  // [box] Cron 定时任务：每 3 小时唤醒 box（mode=full）。
   // box 是唯一解析/翻译执行者，Worker 只做纯触发。
   async scheduled(_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
     // 纯触发器：唤醒不阻塞 cron 返回，转由 ctx.waitUntil 挂起后台执行

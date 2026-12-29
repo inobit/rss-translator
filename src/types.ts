@@ -107,9 +107,9 @@ export interface RssConfig {
     rss_cache_ttl?: number;
     /** 文章缓存天数，默认 30 */
     article_cache_ttl?: number;
-    /** instabox 定时任务每轮处理的源数量，默认 5 */
+    /** 定时任务每轮处理的源数量，默认 5 */
     sources_per_run?: number;
-    /** instabox 定时任务每个源每轮处理的文章数量，默认 8 */
+    /** 定时任务每个源每轮处理的文章数量，默认 8 */
     articles_per_source?: number;
     /** 全局默认 LLM 单次请求最大输入 token 数（provider 级优先，默认 8192） */
     max_input_tokens?: number;

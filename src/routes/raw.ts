@@ -1,11 +1,11 @@
 import type { Hono } from 'hono';
 import type { WorkerEnv } from '../types';
 import { getArticleCache, getConfig } from '../storage/kv';
-import { makeBoxBytes } from '../instabox/box-http';
+import { makeBoxBytes } from '../box/box-http';
 import { createLogger } from '../utils/logger';
 
 /**
- * GET /raw — 纯读 KV 成品文章 HTML；miss 转发到 instabox box 即时格式化返回 + 后台翻译。
+ * GET /raw — 纯读 KV 成品文章 HTML；miss 转发到 box 服务即时格式化返回 + 后台翻译。
  * box 无法返回（原文抓取失败等）则按原样报错（用户接受）。
  */
 export function registerRawRoute(app: Hono<{ Bindings: WorkerEnv }>) {

@@ -2,7 +2,7 @@
 
 ## 项目概述
 
-Cloudflare Worker（免费计划）+ instabox(Docker) box 的 RSS 翻译代理，支持 LLM 引擎翻译。
+Cloudflare Worker（免费计划）+ box 服务（Docker）的 RSS 翻译代理，支持 LLM 引擎翻译。
 
 ```
 用户 RSS 阅读器
@@ -13,13 +13,13 @@ Cloudflare Worker（免费计划）+ instabox(Docker) box 的 RSS 翻译代理�
 
 CF Worker（免费计划，纯读 + 极轻转发，不跑 cheerio/LLM）
   │
-  ├─ /rss → 纯读 KV 成品 XML → miss 转发 instabox 即时组装 + 后台补译
-  ├─ /raw → 纯读 KV 成品 HTML → miss 转发 instabox 即时格式化 + 后台翻译
+  ├─ /rss → 纯读 KV 成品 XML → miss 转发 box 即时组装 + 后台补译
+  ├─ /raw → 纯读 KV 成品 HTML → miss 转发 box 即时格式化 + 后台翻译
   ├─ /merge → 转发 box 组装各源成品（不拉取、不翻译），补全相对链接
   └─ /scheduled 每 3h → POST RSS_BOX_URL/run?mode=full（纯触发器，不阻塞）
         │
         ▼
-instabox box（Docker，Hono HTTP，唯一执行者：cheerio 解析 + LLM 翻译）
+box 服务（Docker，Hono HTTP，唯一执行者：cheerio 解析 + LLM 翻译）
   └─ 通过 CF REST API 直写 KV（复用 src/storage/kv-rest.createVpsEnv）
 ```
 
@@ -28,7 +28,7 @@ instabox box（Docker，Hono HTTP，唯一执行者：cheerio 解析 + LLM 翻�
 ## 技术栈
 
 - **HTTP 代理**: Cloudflare Workers（Hono v3，免费计划 10ms CPU，纯读 + 轻量转发）
-- **解析 / 翻译执行者**: instabox box（Docker，Node 24 + Hono，唯一跑 cheerio + LLM 的一方）
+- **解析 / 翻译执行者**: box 服务（Docker，Node 24 + Hono，唯一跑 cheerio + LLM 的一方）
 - **XML 解析**: fast-xml-parser v4（属性前缀 `@_`，CDATA 通过 `__cdata` 属性标记）
 - **HTML 解析**: cheerio v1（CSS 选择器 + JSON-LD 结构化数据）
 - **翻译**: 任意 OpenAI 兼容 chat completions API（当前 `ino2api` → `https://ai.ztjt.ltd/v1`）
@@ -44,11 +44,13 @@ pnpm run type-check   # tsc --noEmit 类型检查
 pnpm run lint         # eslint src
 pnpm run build:box    # 编译 box（产物 dist-box/box-server.js，自包含单文件）
 pnpm run box-server   # 本地跑 box（需 .env）
-pnpm run push-config  # 推送 config.yaml 到 RSS_CONFIG KV
 
-# 部署 box（构建 + 推送 dist-box/Dockerfile/docker-compose.yml + 重启）
-make deploy-box
-make logs / make health / make restart
+# Worker 侧配置与部署
+make push-config      # 推送 config.yaml 到 RSS_CONFIG KV
+make deploy-worker    # 部署 Worker（Git 集成已配置时可跳过）
+
+# box 部署（构建产物后自行 docker compose / node 运行，位置由部署方决定）
+make build   # → dist-box/box-server.js
 ```
 
 ## 架构
@@ -57,7 +59,7 @@ make logs / make health / make restart
 src/
 ├── worker.ts          # Hono 入口，注册路由/中间件，导出 { fetch, scheduled }
 ├── cron.ts            # Cron 逻辑（在线路径残留；box 复用其中翻译拼接思路）
-├── types.ts           # 全局类型定义（含 instabox 相关 defaults / env）
+├── types.ts           # 全局类型定义（含 box 相关 defaults / env）
 ├── routes/
 │   ├── rss.ts         # GET /rss — 纯读 KV 成品 XML，miss 转 box；相对 link 动态补 origin/token
 │   ├── raw.ts         # GET /raw — 纯读 KV 成品 HTML，miss 转 box；域名白名单校验
@@ -74,7 +76,7 @@ src/
 ├── storage/
 │   ├── kv.ts          # Worker KV 读写（含成品缓存 cache:rssout 读写）
 │   └── kv-rest.ts     # box REST API KV 适配器
-├── instabox/
+├── box/
 │   ├── server.ts      # box Hono HTTP 服务 + Node HTTP bootstrap
 │   ├── box-http.ts    # Worker → box 转发工具（无 cheerio/LLM 依赖，供 worker 引用）
 │   ├── box-core.ts    # box 核心逻辑：getOrBuildXxx / 翻译缓存 / round-robin / merge
@@ -186,15 +188,15 @@ key  = "cache:article:v1:a3f2b1c0:ZH"
 | `merge.logo` | /merge 的 channel 图片，须为图片直链；不配则不输出 `<image>` |
 | `merge.title_prefix` | item 标题前缀模板，`{name}` = 源 title，默认 `"[{name}] "`，设 `""` 关闭 |
 | `merge.add_category` | 是否给 item 加 `<category>` 标注来源，默认 `true` |
-| `defaults.sources_per_run` | instabox 每轮处理的源数量，默认 10 |
-| `defaults.articles_per_source` | instabox 每个源每轮处理的文章数量，默认 100 |
+| `defaults.sources_per_run` | 每轮处理的源数量，默认 10 |
+| `defaults.articles_per_source` | 每个源每轮处理的文章数量，默认 100 |
 | `defaults.engines` | 全局默认 provider 链，source 未指定时使用 |
 | `defaults.rss_cache_ttl` | RSS 标题/摘要缓存天数，默认 30 |
 | `defaults.article_cache_ttl` | 文章正文缓存天数，默认 30 |
 
-## Cron 定时任务（instabox）
+## Cron 定时任务（box）
 
-**当前方案：CF Worker cron（免费计划）纯触发 → instabox box 执行。**
+**当前方案：CF Worker cron（免费计划）纯触发 → box 执行。**
 
 - `wrangler.toml [triggers] crons = ["0 */3 * * *"]`（每 3 小时）
 - Worker `scheduled` handler 用 `ctx.waitUntil(fetch(<RSS_BOX_URL>/run?mode=full, { headers: { 'X-Box-Token': SECRET } }))` 纯触发，不阻塞、不求响应
@@ -228,7 +230,7 @@ theguardian.com 的 WAF 会对比 UA 声明与 TLS/请求头指纹，不像真�
 [articles] bbc-world: items=29 targets=2        ← 每源一行（待抓正文数）
 Article translated & cached: <url>              ← 逐篇
 [articles] cursor 1190 → 1200
-[instabox] run full complete: meta_new=0 articles=2 in 41.3s
+[box] run full complete: meta_new=0 articles=2 in 41.3s
 ```
 
 异常必须留痕（否则 Worker 侧只能看到 502）：`feed fetch failed: <status> <url>`、`feed parse failed`、
@@ -304,14 +306,14 @@ const SOURCE_EXTRACTORS: Record<string, SourceExtractor> = {
    ```
 2. 填入 `wrangler.toml` 的 `[[kv_namespaces]]`
 3. 设置 secrets：`ACCESS_TOKEN`、`RSS_BOX_TOKEN`、`RSS_BOX_URL`、provider 的 `{NAME}_API_KEY`
-4. 部署：push 到 `feature/instabox` 由 Git 集成自动部署，或 `pnpm run deploy`
+4. 部署：push 由 Git 集成自动部署，或 `make deploy-worker`（`pnpm run deploy`）
 
-### instabox box（Docker，只跑预构建产物）
-1. 创建 box：`instabox create --name general --user inobit`
-2. 在 box 的 `BOX_DIR`（默认 `/data/home/rss-translator`）放 `.env`
-3. 本地 `make deploy-box`：构建 `dist-box/` → tar 流推送 `dist-box Dockerfile docker-compose.yml` → `docker compose up -d --build`
-4. 暴露端口：`instabox port publish general 8788`
-5. 验证：`make health`；日志：`make logs`
+### box 服务（Docker，只跑预构建产物）
+1. 在部署主机准备目录与 `.env`（参考 `.env.example`）
+2. `make build` 构建 `dist-box/`，把 `dist-box Dockerfile docker-compose.yml` 放到同一目录
+3. `docker compose up -d --build`（镜像只 `COPY dist-box`，不在镜像内编译，重建秒级）
+4. 用反代/隧道把 `8788` 暴露为公网地址，配到 Worker 的 secret `RSS_BOX_URL`
+5. 验证：`curl -fsS http://127.0.0.1:8788/health`；日志：`docker logs -f rss-box`
 
-> box 镜像只 `COPY dist-box`，不在镜像内编译，重建秒级。
-> box 所需 env 变量清单见 `docs/instabox.md`；实际值放 `.env`（不提交）。
+> box 不绑定任何托管平台，部署位置由部署方决定（Docker 或直接 `node dist-box/box-server.js`）。
+> env 变量清单见 `.env.example`；实际值放 `.env`（不提交），改了 `.env` 要 `docker compose up -d` 重建容器。
